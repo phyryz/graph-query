@@ -1,5 +1,7 @@
-const { request, gql } = require('graphql-request');
-require('dotenv').config();
+require("dotenv").config({ quiet: true });
+const { request } = require('graphql-request');
+const { buildHistoryQuery } = require('./HistoryQuery');
+const { getDailySnapshots } = require('./DailySnapshots');
 
 const wallet = process.env.WALLET_ADDRESS.toString().toLowerCase();
 const apiKey = process.env.GRAPH_API_KEY;
@@ -10,28 +12,19 @@ const headers = {
   Authorization: `Bearer ${apiKey}`,
 };
 
-const query = `{
-  heute: delegatedStakes(  
-    where: { delegator: "${wallet}" }
-  ) {
-    shareAmount
-    personalExchangeRate
-    indexer { id delegationExchangeRate }
-  }
-  vor_7_tagen: delegatedStakes(  
-    block: { number: 532975528 }
-    where: { delegator: "${wallet}" }
-  ) {
-    shareAmount
-    personalExchangeRate
-    indexer { id delegationExchangeRate }
-  }
-}`;
-
-// console.log(headers);
-// console.log(query);
-
 async function fetchData() {
+  const snapshots = await getDailySnapshots(endpoint, headers, 18, false);
+
+  console.table(
+    snapshots.map((s) => ({
+      label: s.label,
+      block: s.number,
+      zeitUTC: new Date(s.timestamp * 1000).toISOString(),
+    }))
+  );
+
+  const query = buildHistoryQuery(wallet, snapshots);
+
   return await request(endpoint, query, {}, headers);
 }
 
@@ -39,13 +32,13 @@ async function fetchData() {
 const toDecimal = (raw) => Number(raw) / 1e18;
 
 function calcStake(stake) {
-  const shares = toDecimal(stake.shareAmount);
-  const personalRate = Number(stake.personalExchangeRate);
-  const poolRate = Number(stake.indexer.delegationExchangeRate);
+  const shares = stake ? toDecimal(stake.shareAmount) : 0;
+  const personalRate = stake ? Number(stake.personalExchangeRate) : 0;
+  const poolRate = stake ? Number(stake.indexer.delegationExchangeRate) : 0;
 
-  const kostenbasis = shares * personalRate;
-  const aktuellerWert = shares * poolRate;
-  const unrealized = aktuellerWert - kostenbasis;
+  const kostenbasis = Number((shares * personalRate).toFixed(9));
+  const aktuellerWert = Number((shares * poolRate).toFixed(9));
+  const unrealized = Number((aktuellerWert - kostenbasis).toFixed(9));
 
   return { shares, poolRate, kostenbasis, aktuellerWert, unrealized };
 }
@@ -54,41 +47,23 @@ async function main() {
   let data;
   try {
     data = await fetchData();
-    console.log(data);
+    // console.log(JSON.stringify(data, null, 2));
+    // console.log(data);
   } catch (error) {
     console.error('Error fetching data:', error);
   }
-  
-  // Vorherige Stände per Indexer-ID nachschlagbar machen
-  const vorherMap = new Map(data.vor_7_tagen.map((stake) => [stake.indexer.id, calcStake(stake)]));
-  const auswertung = data.heute.map((stake) => {
-    const id = stake.indexer.id;
-    const heute = calcStake(stake);
-    const vorher = vorherMap.get(id);
 
-    // Wenn vor 7 Tagen noch keine Delegation an diesen Indexer bestand
-    const zuflussRewards = vorher
-      ? heute.unrealized - vorher.unrealized
-      : heute.unrealized;
-
-    const nachgelegt = vorher
-      ? heute.kostenbasis - vorher.kostenbasis
-      : heute.kostenbasis;
-
-    return {
-      indexer: id,
-      kostenbasisGRT: Number(heute.kostenbasis.toFixed(2)),
-      aktuellerWertGRT: Number(heute.aktuellerWert.toFixed(4)),
-      nachgelegtGRT: Number(nachgelegt.toFixed(2)),
-      unrealizedGesamtGRT: Number(heute.unrealized.toFixed(4)),
-      zuflussZeitraumGRT: Number(zuflussRewards.toFixed(4)),
-      kursDelta: vorher
-        ? Number((heute.poolRate - vorher.poolRate).toFixed(6))
-        : null,
-    };
-  });
-
-  console.table(auswertung);
+  const numDelegations = data ? data.tag_0.length : 0;
+  for (I = 0; I < numDelegations; I++) {
+    const indexerName = data ? data.tag_0[I].indexer.id : 'N/A'; console.log(`Indexer: ${indexerName}`);
+    console.table(data ? Object.entries(data).map(([label, stakes]) => {
+      const stake = stakes[I];
+      return {
+        label,
+        ...calcStake(stake)
+      };
+    }) : []);
+  }
 }
 
 main();
