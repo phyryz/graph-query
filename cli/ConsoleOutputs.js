@@ -1,4 +1,4 @@
-import { calcStake } from './GraphCalculations.js';
+import { calcStake } from '../core/GraphCalculations.js';
 
 function displayBlockTimestampMap(blockTimestampMap) {
   console.table(

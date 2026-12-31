@@ -1,5 +1,5 @@
-import { getDelegationHistory, getDailySnapshotMap } from './GraphQueries.js';
-import { displayDelegationHistory, displayBlockTimestampMap } from './ConsoleOutputs.js';
+import { getDelegationHistory, getDailySnapshotMap } from './core/GraphQueries.js';
+import { displayDelegationHistory, displayBlockTimestampMap } from './cli/ConsoleOutputs.js';
 import 'dotenv/config';
 
 const wallet = process.env.WALLET_ADDRESS.toString().toLowerCase();
