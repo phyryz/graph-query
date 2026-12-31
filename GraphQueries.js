@@ -22,23 +22,17 @@ async function getSubgraphMeta(apiKey) {
   };
 }
 
-async function fetchData(wallet, apiKey) {
-  const latest = await getSubgraphMeta(apiKey);
-  const snapshots = await getDailySnapshots(latest, 18, false);
+async function getDailySnapshotMap(apiKey) {
+  const latestBlockMeta = await getSubgraphMeta(apiKey);
+  return await getDailySnapshots(latestBlockMeta, 18, false);
+}
 
-  console.table(
-    snapshots.map((s) => ({
-      label: s.label,
-      block: s.number,
-      timeUTC: new Date(s.timestamp * 1000).toISOString(),
-    }))
-  );
-
-  const query = buildHistoryQuery(wallet, snapshots);
-
+async function getDelegationHistory(wallet, apiKey, dailySnapshotMap) {
+  const query = buildHistoryQuery(wallet, dailySnapshotMap);
   return await request(endpoint, query, {}, headers(apiKey));
 }
 
 module.exports = {
-  fetchData
+  getDelegationHistory,
+  getDailySnapshotMap
 };

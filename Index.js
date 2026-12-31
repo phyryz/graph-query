@@ -1,35 +1,32 @@
-const { fetchData } = require('./GraphQueries');
-const { calcStake } = require('./GraphCalculations');
+const { getDelegationHistory, getDailySnapshotMap } = require('./GraphQueries');
+const { displayDelegationHistory, displayBlockTimestampMap } = require('./ConsoleOutputs');
 require("dotenv").config({ quiet: true });
 
 const wallet = process.env.WALLET_ADDRESS.toString().toLowerCase();
 const apiKey = process.env.GRAPH_API_KEY;
 
 async function main() {
-  let data;
+  let delegationHistory;
   try {
-    data = await fetchData(wallet, apiKey);
-    // console.log(JSON.stringify(data, null, 2));
-    // console.log(data);
+    const dailySnapshotMap = await getDailySnapshotMap(apiKey);
+
+    displayBlockTimestampMap(dailySnapshotMap);
+
+    delegationHistory = await getDelegationHistory(wallet, apiKey, dailySnapshotMap);
+
+    // console.log(JSON.stringify(delegationHistory, null, 2));
   } catch (error) {
     console.error('Error fetching data:', error);
   }
 
-  const numDelegations = data ? data.tag_0.length : 0;
+  const numDelegations = delegationHistory ? delegationHistory.tag_0.length : 0;
   if (numDelegations === 0) {
     console.log('No delegations found.');
     return;
   }
 
   for (let indexerIndex = 0; indexerIndex < numDelegations; indexerIndex++) {
-    const indexerName = data ? data.tag_0[indexerIndex].indexer.id : 'N/A'; console.log(`Indexer: ${indexerName}`);
-    console.table(data ? Object.entries(data).map(([label, stakes]) => {
-      const stake = stakes[indexerIndex];
-      return {
-        label,
-        ...calcStake(stake)
-      };
-    }) : []);
+    displayDelegationHistory(delegationHistory, indexerIndex);
   }
 }
 
