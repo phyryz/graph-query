@@ -8,11 +8,15 @@ const apiKey = process.env.GRAPH_API_KEY;
 async function main() {
   let delegationHistory;
   try {
-    const dailySnapshotMap = await getDailySnapshotMap(apiKey);
+    console.time('Blocksuche');
+    const dailySnapshotMap = await getDailySnapshotMap(apiKey, '2026-12-10');
+    console.timeEnd('Blocksuche');
 
     displayBlockTimestampMap(dailySnapshotMap);
 
+    console.time('Graph-Query');
     delegationHistory = await getDelegationHistory(wallet, apiKey, dailySnapshotMap);
+    console.timeEnd('Graph-Query');
 
     // console.log(JSON.stringify(delegationHistory, null, 2));
   } catch (error) {

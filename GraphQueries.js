@@ -1,5 +1,5 @@
 const { request } = require('graphql-request');
-const { getDailySnapshots } = require('./DailySnapshots');
+const { getDailySnapshots, getDailySnapshotsFromDate } = require('./DailySnapshots');
 const { buildHistoryQuery } = require('./HistoryQuery');
 
 const endpoint = 'https://gateway.thegraph.com/api/subgraphs/id/DZz4kDTdmzWLWsV373w2bSmoar3umKKH9y82SUKr5qmp';
@@ -22,9 +22,9 @@ async function getSubgraphMeta(apiKey) {
   };
 }
 
-async function getDailySnapshotMap(apiKey) {
+async function getDailySnapshotMap(apiKey, startDate = '2026-12-01') {
   const latestBlockMeta = await getSubgraphMeta(apiKey);
-  return await getDailySnapshots(latestBlockMeta, 18, false);
+  return await getDailySnapshotsFromDate(latestBlockMeta, startDate, false);
 }
 
 async function getDelegationHistory(wallet, apiKey, dailySnapshotMap) {
