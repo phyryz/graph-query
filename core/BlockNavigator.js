@@ -31,7 +31,7 @@ async function getBlockByNumber(blockNumber) {
 /**
  * Findet den letzten Block, dessen timestamp kleiner oder gleich targetTimestamp ist.
  */
-async function findBlockAtTimestamp(targetTimestamp, latestBlock) {
+export async function findBlockAtTimestamp(targetTimestamp, latestBlock) {
   if (targetTimestamp >= latestBlock.timestamp) {
     return latestBlock;
   }
@@ -82,7 +82,3 @@ async function findBlockAtTimestamp(targetTimestamp, latestBlock) {
 
   return low;
 }
-
-export {
-  findBlockAtTimestamp,
-};

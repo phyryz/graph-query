@@ -9,7 +9,7 @@ async function main() {
   let delegationHistory;
   try {
     console.time('Blocksuche');
-    const dailySnapshotMap = await getDailySnapshotMap(apiKey, '2026-12-10');
+    const dailySnapshotMap = await getDailySnapshotMap(apiKey, '2026-12-12');
     console.timeEnd('Blocksuche');
 
     displayBlockTimestampMap(dailySnapshotMap);

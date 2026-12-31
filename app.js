@@ -2,6 +2,8 @@ import { queryGraph } from './core/GraphQueries.js';
 import { getDailySnapshots, getDailySnapshotsFromDate } from './core/DailySnapshots.js';
 import { buildHistoryQuery } from './core/HistoryQuery.js';
 import { browserCache } from './web/BrowserCacheAdapter.js';
+import { saveConfig, loadConfig } from './web/LocalStorageConfig.js';
+import { evaluateRange } from './core/GraphCalculations.js';
 
 const SUBGRAPH_ENDPOINT =
   'https://gateway.thegraph.com/api/subgraphs/id/DZz4kDTdmzWLWsV373w2bSmoar3umKKH9y82SUKr5qmp';
@@ -61,90 +63,10 @@ function setStatus(message, type = '') {
   statusEl.className = type ? `status ${type}` : 'status';
 }
 
-// --- Einstellungen im localStorage ---
-
-function loadConfig() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_CONFIG);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveConfig(config) {
-  try {
-    localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(config));
-  } catch (error) {
-    console.warn('Konnte Einstellungen nicht im localStorage speichern:', error);
-  }
-}
-
 function toggleRangeFields() {
   const isDateMode = rangeModeSelect.value === 'date';
   daysField.hidden = isDateMode;
   dateField.hidden = !isDateMode;
-}
-
-// --- Berechnung der Reward-Zuflüsse (inkl. realizedRewards bei Undelegationen) ---
-
-function calcStake(stake) {
-  const shares = Number(stake.shareAmount) / 1e18;
-  const personalRate = Number(stake.personalExchangeRate);
-  const poolRate = Number(stake.indexer.delegationExchangeRate);
-  const realized =
-    stake.realizedRewards != null ? Number(stake.realizedRewards) / 1e18 : 0;
-
-  const kostenbasis = shares * personalRate;
-  const aktuellerWert = shares * poolRate;
-  const unrealized = aktuellerWert - kostenbasis;
-
-  return { shares, personalRate, poolRate, realized, kostenbasis, aktuellerWert, unrealized };
-}
-
-function evaluateRange(newestStakes = [], oldestStakes = []) {
-  const vorherMap = new Map(
-    oldestStakes.map((s) => [s.indexer.id, calcStake(s)])
-  );
-  const heuteMap = new Map(
-    newestStakes.map((s) => [s.indexer.id, calcStake(s)])
-  );
-
-  const rows = [];
-
-  for (const [id, heute] of heuteMap) {
-    const vorher = vorherMap.get(id);
-    const deltaRealized = vorher ? heute.realized - vorher.realized : heute.realized;
-
-    // Komplett inaktive Alt-Positionen ohne Veränderung ausblenden
-    const isInactive =
-      heute.shares === 0 &&
-      (!vorher || vorher.shares === 0) &&
-      Math.abs(deltaRealized) < 1e-9;
-    if (isInactive) continue;
-
-    const zuflussZeitraumGRT = vorher
-      ? (heute.unrealized - vorher.unrealized) + deltaRealized
-      : heute.unrealized + heute.realized;
-
-    const nachgelegtGRT = vorher
-      ? heute.kostenbasis - vorher.kostenbasis
-      : heute.kostenbasis;
-
-    rows.push({
-      indexer: id,
-      kostenbasisGRT: heute.kostenbasis,
-      aktuellerWertGRT: heute.aktuellerWert,
-      nachgelegtGRT,
-      unrealizedGesamtGRT: heute.unrealized,
-      zuflussZeitraumGRT,
-      kursDelta: vorher ? heute.poolRate - vorher.poolRate : null,
-    });
-  }
-
-  // Höchster Zufluss zuerst
-  rows.sort((a, b) => b.zuflussZeitraumGRT - a.zuflussZeitraumGRT);
-  return rows;
 }
 
 // --- Rendering (sicher über textContent statt innerHTML) ---
