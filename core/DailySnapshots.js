@@ -47,7 +47,7 @@ function parseStartDateToUtcSeconds(startDate) {
  * - alignToUtcMidnight = true  -> feste 00:00-UTC-Schnitte (ideal für Verläufe/CSV)
  * - alignToUtcMidnight = false -> gleitende 24h-Fenster ab aktuellem Subgraph-Stand
  */
-async function getDailySnapshotsFromDate(latest, startDate, alignToUtcMidnight = false) {
+export async function getDailySnapshotsFromDate(latest, startDate, alignToUtcMidnight = false) {
   let startTimestamp = parseStartDateToUtcSeconds(startDate);
 
   if (alignToUtcMidnight) {
@@ -73,7 +73,7 @@ async function getDailySnapshotsFromDate(latest, startDate, alignToUtcMidnight =
  * alignToUtcMidnight = true  -> feste 00:00-UTC-Schnitte (ideal für Verläufe/CSV)
  * alignToUtcMidnight = false -> gleitende 24h-Fenster ab aktuellem Subgraph-Stand
  */
-async function getDailySnapshots(latest, days = 7, alignToUtcMidnight = false) {
+export async function getDailySnapshots(latest, days = 7, alignToUtcMidnight = false) {
   const snapshots = [];
   let upperBound = latest;
 
@@ -96,7 +96,54 @@ async function getDailySnapshots(latest, days = 7, alignToUtcMidnight = false) {
   return snapshots;
 }
 
-export {
-  getDailySnapshots,
-  getDailySnapshotsFromDate
-};
+/**
+ * Liefert den letzten UTC-Zeitstempel eines Monats (Ultimo, 23:59:59 UTC).
+ * JavaScript rollt negative Monate (z. B. -1 = Dez Vorjahr) automatisch korrekt zurück.
+ */
+function getMonthEndUtcSeconds(year, monthIndex) {
+  return Math.floor(Date.UTC(year, monthIndex + 1, 1) / 1000) - 1;
+}
+
+/**
+ * Erzeugt Snapshots für Monatsultimos und zählt monatlich zurück.
+ * alignToMonthEnd = true  -> nur abgeschlossene Monatsultimos (23:59:59 UTC)
+ * alignToMonthEnd = false -> aktueller Stand (monat_0) + vorherige Monatsultimos
+ */
+export async function getMonthlySnapshots(latest, months = 6, alignToMonthEnd = true) {
+  const snapshots = [];
+  let upperBound = latest;
+
+  const latestDate = new Date(latest.timestamp * 1000);
+  const currentYear = latestDate.getUTCFullYear();
+  const currentMonth = latestDate.getUTCMonth(); // 0 = Jan ... 11 = Dez
+  const currentMonthEnd = getMonthEndUtcSeconds(currentYear, currentMonth);
+
+  if (!alignToMonthEnd) {
+    snapshots.push({
+      label: 'monat_0',
+      date: latestDate.toISOString().slice(0, 10),
+      ...latest,
+    });
+  }
+
+  const startMonth = alignToMonthEnd ? 0 : 1;
+
+  // Bei alignToMonthEnd = true den aktuellen Monat nur mitnehmen,
+  // wenn er bereits vollständig vorbei ist – sonst beim Vormonat starten.
+  let targetMonth =
+    alignToMonthEnd && currentMonthEnd <= latest.timestamp
+      ? currentMonth
+      : currentMonth - 1;
+
+  for (let m = startMonth; m <= months; m++) {
+    const targetTimestamp = getMonthEndUtcSeconds(currentYear, targetMonth);
+    const block = await findBlockAtTimestamp(targetTimestamp, upperBound);
+    const dateKey = new Date(targetTimestamp * 1000).toISOString().slice(0, 10);
+
+    snapshots.push({ label: `monat_${m}`, date: dateKey, ...block });
+    upperBound = block;
+    targetMonth--;
+  }
+
+  return snapshots;
+}

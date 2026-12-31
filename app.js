@@ -1,5 +1,5 @@
 import { queryGraph } from './core/GraphQueries.js';
-import { getDailySnapshots, getDailySnapshotsFromDate } from './core/DailySnapshots.js';
+import { getDailySnapshots, getDailySnapshotsFromDate, getMonthlySnapshots } from './core/DailySnapshots.js';
 import { buildHistoryQuery } from './core/HistoryQuery.js';
 import { browserCache } from './web/BrowserCacheAdapter.js';
 import { saveConfig, loadConfig } from './web/LocalStorageConfig.js';
@@ -20,6 +20,8 @@ const walletInput = document.getElementById('wallet');
 const rangeModeSelect = document.getElementById('range-mode');
 const daysField = document.getElementById('days-field');
 const daysInput = document.getElementById('days');
+const monthsField = document.getElementById('months-field');
+const monthsInput = document.getElementById('months');
 const dateField = document.getElementById('date-field');
 const startDateInput = document.getElementById('start-date');
 const alignUtcCheckbox = document.getElementById('align-utc');
@@ -65,8 +67,11 @@ function setStatus(message, type = '') {
 
 function toggleRangeFields() {
   const isDateMode = rangeModeSelect.value === 'date';
-  daysField.hidden = isDateMode;
+  const isDaysMode = rangeModeSelect.value === 'days';
+  const isMonthsMode = rangeModeSelect.value === 'months';
+  daysField.hidden = !isDaysMode;
   dateField.hidden = !isDateMode;
+  monthsField.hidden = !isMonthsMode;
 }
 
 // --- Rendering (sicher über textContent statt innerHTML) ---
@@ -191,6 +196,7 @@ async function handleSubmit(event) {
   const apiKey = apiKeyInput.value.trim();
   const wallet = walletInput.value.trim().toLowerCase();
   const rangeMode = rangeModeSelect.value;
+  const months = Number(monthsInput.value);
   const days = Number(daysInput.value);
   const startDate = startDateInput.value;
   const alignToUtc = alignUtcCheckbox.checked;
@@ -243,7 +249,9 @@ async function handleSubmit(event) {
     setStatus('Ermittle passende Arbitrum-Blöcke (mit Cache) …');
     const tBlocksStart = performance.now();
 
-    const snapshots =
+    const snapshots = rangeMode === 'months'
+        ? await getMonthlySnapshots(latest, months, false)
+        :
       rangeMode === 'date'
         ? await getDailySnapshotsFromDate(latest, startDate, alignToUtc, browserCache)
         : await getDailySnapshots(latest, days, alignToUtc, browserCache);
