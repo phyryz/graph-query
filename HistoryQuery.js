@@ -18,6 +18,6 @@ function buildHistoryQuery(wallet, snapshots) {
   return `{ ${blocks.join('\n')} }`;
 }
 
-module.exports = {
+export {
   buildHistoryQuery
 };

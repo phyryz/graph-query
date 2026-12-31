@@ -1,6 +1,6 @@
-const { getDelegationHistory, getDailySnapshotMap } = require('./GraphQueries');
-const { displayDelegationHistory, displayBlockTimestampMap } = require('./ConsoleOutputs');
-require("dotenv").config({ quiet: true });
+import { getDelegationHistory, getDailySnapshotMap } from './GraphQueries.js';
+import { displayDelegationHistory, displayBlockTimestampMap } from './ConsoleOutputs.js';
+import 'dotenv/config';
 
 const wallet = process.env.WALLET_ADDRESS.toString().toLowerCase();
 const apiKey = process.env.GRAPH_API_KEY;

@@ -13,6 +13,6 @@ function calcStake(stake) {
   return { shares, poolRate, kostenbasis, aktuellerWert, unrealized };
 }
 
-module.exports = {
+export {
   calcStake
 };

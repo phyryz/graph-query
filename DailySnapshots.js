@@ -1,4 +1,4 @@
-const { findBlockAtTimestamp } = require('./BlockNavigator');
+import { findBlockAtTimestamp } from './BlockNavigator.js';
 
 const SECONDS_PER_DAY = 86400;
 
@@ -96,7 +96,7 @@ async function getDailySnapshots(latest, days = 7, alignToUtcMidnight = false) {
   return snapshots;
 }
 
-module.exports = {
+export {
   getDailySnapshots,
   getDailySnapshotsFromDate
 };

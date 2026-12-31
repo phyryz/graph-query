@@ -83,6 +83,6 @@ async function findBlockAtTimestamp(targetTimestamp, latestBlock) {
   return low;
 }
 
-module.exports = {
+export {
   findBlockAtTimestamp,
 };

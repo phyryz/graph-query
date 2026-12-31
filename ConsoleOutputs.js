@@ -1,4 +1,4 @@
-const { calcStake } = require('./GraphCalculations');
+import { calcStake } from './GraphCalculations.js';
 
 function displayBlockTimestampMap(blockTimestampMap) {
   console.table(
@@ -21,7 +21,7 @@ function displayDelegationHistory(delegationHistory, indexerIndex) {
   }) : []);
 }
 
-module.exports = {
+export {
   displayBlockTimestampMap,
   displayDelegationHistory
 };
