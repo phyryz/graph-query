@@ -270,6 +270,28 @@
       margin-bottom: 0.5rem;
     }
 
+    .daily-summary-row td {
+      font-weight: 600;
+      background: var(--bg);
+    }
+
+    .daily-summary-row:not(:first-child) td {
+      border-top: 2px solid var(--border);
+    }
+
+    .daily-indexer-row td {
+      font-size: 0.84rem;
+    }
+
+    /* :not(.pos):not(.neg), damit grüne/rote Zufluss-Farben erhalten bleiben */
+    .daily-indexer-row td:not(.pos):not(.neg) {
+      color: var(--muted);
+    }
+
+    .daily-indexer-row .daily-indexer-cell {
+      padding-left: 1.75rem;
+    }
+
     [hidden] {
       display: none !important;
     }
@@ -376,7 +398,7 @@
       </div>
 
       <details id="daily-details" class="card">
-        <summary>Tagesverlauf anzeigen (Gesamt-Zuflüsse pro Schritt)</summary>
+        <summary>Verlauf anzeigen (Gesamt-Zuflüsse pro Schritt)</summary>
         <div class="table-wrap">
           <table>
             <thead>

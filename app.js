@@ -177,14 +177,37 @@ function renderDailyTable(orderedSnapshots, data) {
     const sumZufluss = rows.reduce((sum, r) => sum + r.zuflussZeitraumGRT, 0);
     const sumWert = rows.reduce((sum, r) => sum + r.aktuellerWertGRT, 0);
 
-    const tr = document.createElement('tr');
-    tr.append(
+    // 1. Summenzeile für den Zeitraum
+    const summaryRow = document.createElement('tr');
+    summaryRow.className = 'daily-summary-row';
+    summaryRow.append(
       makeCell(`${snapshotDateLabel(older)} → ${snapshotDateLabel(newer)}`),
       makeCell(formatNumber(sumNachgelegt, 2, true), 'num'),
       makeCell(formatNumber(sumZufluss, 4, true), `num ${deltaClass(sumZufluss)}`),
       makeCell(formatNumber(sumWert, 4), 'num')
     );
-    dailyBody.append(tr);
+    dailyBody.append(summaryRow);
+
+    // 2. Detailzeilen pro Indexer direkt darunter
+    rows.sort((a, b) => a.indexer.localeCompare(b.indexer));
+    for (const row of rows) {
+      const detailRow = document.createElement('tr');
+      detailRow.className = 'daily-indexer-row';
+      detailRow.append(
+        makeCell(
+          `↳ ${shortenAddress(row.indexer)}`,
+          'indexer-addr daily-indexer-cell',
+          row.indexer // volle Adresse als Tooltip beim Hovern
+        ),
+        makeCell(formatNumber(row.nachgelegtGRT, 2, true), 'num'),
+        makeCell(
+          formatNumber(row.zuflussZeitraumGRT, 4, true),
+          `num ${deltaClass(row.zuflussZeitraumGRT)}`
+        ),
+        makeCell(formatNumber(row.aktuellerWertGRT, 4), 'num')
+      );
+      dailyBody.append(detailRow);
+    }
   }
 }
 
