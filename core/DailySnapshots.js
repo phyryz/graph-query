@@ -69,7 +69,7 @@ export async function getDailySnapshotsFromDate(latest, startDate, alignToUtcMid
 }
 
 /**
- * Erzeugt Snapshots für heute (tag_0) und die letzten `days` Tage.
+ * Erzeugt Snapshots für heute (today) und die letzten `days` Tage.
  * alignToUtcMidnight = true  -> feste 00:00-UTC-Schnitte (ideal für Verläufe/CSV)
  * alignToUtcMidnight = false -> gleitende 24h-Fenster ab aktuellem Subgraph-Stand
  */
@@ -78,7 +78,7 @@ export async function getDailySnapshots(latest, days = 7, alignToUtcMidnight = f
   let upperBound = latest;
 
   if (!alignToUtcMidnight) {
-    snapshots.push({ label: 'tag_0', ...latest });
+    snapshots.push({ label: 'today', ...latest });
   }
 
   const startDay = alignToUtcMidnight ? 0 : 1;
@@ -89,7 +89,7 @@ export async function getDailySnapshots(latest, days = 7, alignToUtcMidnight = f
   for (let d = startDay; d <= days; d++) {
     const targetTimestamp = baseTimestamp - d * SECONDS_PER_DAY;
     const block = await findBlockAtTimestamp(targetTimestamp, upperBound);
-    snapshots.push({ label: `tag_${d}`, ...block });
+    snapshots.push({ label: `day_${d}`, ...block });
     upperBound = block;
   }
 
@@ -107,7 +107,7 @@ function getMonthEndUtcSeconds(year, monthIndex) {
 /**
  * Erzeugt Snapshots für Monatsultimos und zählt monatlich zurück.
  * alignToMonthEnd = true  -> nur abgeschlossene Monatsultimos (23:59:59 UTC)
- * alignToMonthEnd = false -> aktueller Stand (monat_0) + vorherige Monatsultimos
+ * alignToMonthEnd = false -> aktueller Stand (today) + vorherige Monatsultimos
  */
 export async function getMonthlySnapshots(latest, months = 6, alignToMonthEnd = true) {
   const snapshots = [];
@@ -120,7 +120,7 @@ export async function getMonthlySnapshots(latest, months = 6, alignToMonthEnd = 
 
   if (!alignToMonthEnd) {
     snapshots.push({
-      label: 'monat_0',
+      label: 'today',
       date: latestDate.toISOString().slice(0, 10),
       ...latest,
     });
@@ -140,7 +140,7 @@ export async function getMonthlySnapshots(latest, months = 6, alignToMonthEnd = 
     const block = await findBlockAtTimestamp(targetTimestamp, upperBound);
     const dateKey = new Date(targetTimestamp * 1000).toISOString().slice(0, 10);
 
-    snapshots.push({ label: `monat_${m}`, date: dateKey, ...block });
+    snapshots.push({ label: `month_${m}`, date: dateKey, ...block });
     upperBound = block;
     targetMonth--;
   }

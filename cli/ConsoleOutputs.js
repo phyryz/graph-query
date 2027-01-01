@@ -24,7 +24,7 @@ function displayBlockTimestampMap(blockTimestampMap) {
 }
 
 function displayDelegationHistory(delegationHistory, indexerIndex) {
-  const indexerName = delegationHistory ? delegationHistory.tag_0[indexerIndex].indexer.id : 'N/A'; console.log(`Indexer: ${indexerName}`);
+  const indexerName = delegationHistory ? delegationHistory.today[indexerIndex].indexer.id : 'N/A'; console.log(`Indexer: ${indexerName}`);
   console.table(delegationHistory ? Object.entries(delegationHistory).map(([label, stakes]) => {
     const stake = stakes[indexerIndex];
     return {

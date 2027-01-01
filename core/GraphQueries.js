@@ -1,4 +1,4 @@
-import { getDailySnapshots, getDailySnapshotsFromDate } from './DailySnapshots.js';
+import { getDailySnapshots, getDailySnapshotsFromDate, getMonthlySnapshots } from './DailySnapshots.js';
 import { buildHistoryQuery } from './HistoryQuery.js';
 
 const endpoint = 'https://gateway.thegraph.com/api/subgraphs/id/DZz4kDTdmzWLWsV373w2bSmoar3umKKH9y82SUKr5qmp';
@@ -35,9 +35,19 @@ async function getSubgraphMeta(apiKey) {
   };
 }
 
-export async function getDailySnapshotMap(apiKey, startDate = '2026-12-01') {
+export async function getSnapshotMapFromDate(apiKey, startDate = '2026-12-01') {
   const latestBlockMeta = await getSubgraphMeta(apiKey);
   return await getDailySnapshotsFromDate(latestBlockMeta, startDate, false);
+}
+
+export async function getSnapshotMapForDays(apiKey, numberOfDays = 7) {
+  const latestBlockMeta = await getSubgraphMeta(apiKey);
+  return await getDailySnapshots(latestBlockMeta, numberOfDays, false);
+}
+
+export async function getSnapshotMapForMonths(apiKey, numberOfMonths = 3) {
+  const latestBlockMeta = await getSubgraphMeta(apiKey);
+  return await getMonthlySnapshots(latestBlockMeta, numberOfMonths, false);
 }
 
 export async function getDelegationHistory(wallet, apiKey, dailySnapshotMap) {
