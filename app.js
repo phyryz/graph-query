@@ -35,6 +35,10 @@ const rangeInfoEl = document.getElementById('range-info');
 const rewardsBody = document.getElementById('rewards-body');
 const dailyDetails = document.getElementById('daily-details');
 const dailyBody = document.getElementById('daily-body');
+const exportCsvBtn = document.getElementById('export-csv-btn');
+
+// Hält die zuletzt geladenen Verlaufsdaten für den CSV-Download bereit
+let lastDailyExport = null;
 
 // --- Hilfsfunktionen ---
 
@@ -158,32 +162,164 @@ function renderIndexerTable(rows) {
   }
 }
 
-function renderDailyTable(orderedSnapshots, data) {
-  dailyBody.replaceChildren();
-
-  if (orderedSnapshots.length < 2) {
-    dailyDetails.hidden = true;
-    return;
-  }
-
-  dailyDetails.hidden = false;
+function buildDailyEntries(orderedSnapshots, data) {
+  const entries = [];
 
   for (let i = 0; i < orderedSnapshots.length - 1; i++) {
     const newer = orderedSnapshots[i];
     const older = orderedSnapshots[i + 1];
     const rows = evaluateRange(data[newer.label], data[older.label]);
 
-    // Feste Indexer-Reihenfolge über alle Tage hinweg (optional)
+    // Feste Indexer-Reihenfolge über alle Tage hinweg
     rows.sort((a, b) => a.indexer.localeCompare(b.indexer));
 
-    const sumNachgelegt = rows.reduce((sum, r) => sum + r.nachgelegtGRT, 0);
-    const sumZufluss = rows.reduce((sum, r) => sum + r.zuflussZeitraumGRT, 0);
-    const sumWert = rows.reduce((sum, r) => sum + r.aktuellerWertGRT, 0);
+    entries.push({
+      fromDate: snapshotDateLabel(older),
+      toDate: snapshotDateLabel(newer),
+      fromBlock: older.number,
+      toBlock: newer.number,
+      rows,
+      sumKostenbasis: rows.reduce((sum, r) => sum + r.kostenbasisGRT, 0),
+      sumNachgelegt: rows.reduce((sum, r) => sum + r.nachgelegtGRT, 0),
+      sumZufluss: rows.reduce((sum, r) => sum + r.zuflussZeitraumGRT, 0),
+      sumUnrealized: rows.reduce((sum, r) => sum + r.unrealizedGesamtGRT, 0),
+      sumWert: rows.reduce((sum, r) => sum + r.aktuellerWertGRT, 0),
+    });
+  }
 
-    const hasDetails = rows.length > 0;
-    const rangeLabel = `${snapshotDateLabel(older)} → ${snapshotDateLabel(newer)}`;
+  return entries;
+}
 
-    // 1. Summenzeile für den Zeitraum
+function formatCsvNumber(value, digits = 6) {
+  if (value == null || !Number.isFinite(value)) return '';
+  const rounded = Math.abs(value) < Math.pow(10, -digits) / 2 ? 0 : value;
+  // Deutsches Tabellenformat: Dezimalkomma ohne Tausenderpunkte
+  return rounded.toFixed(digits).replace('.', ',');
+}
+
+function escapeCsvField(value) {
+  let str = String(value ?? '');
+  // Schutz vor Formel-Injektion bei Textfeldern (echte Zahlen wie "-12,34" bleiben unverändert)
+  if (/^[=+\-@\t\r]/.test(str) && !/^-?\d+(?:[.,]\d+)?$/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[;"\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function exportDailyCsv() {
+  if (!lastDailyExport || lastDailyExport.entries.length === 0) return;
+
+  const { entries, oldestDate, newestDate, wallet } = lastDailyExport;
+
+  const header = [
+    'von_datum_utc',
+    'bis_datum_utc',
+    'block_start',
+    'block_ende',
+    'typ',
+    'indexer',
+    'kostenbasis_grt',
+    'nachgelegt_grt',
+    'zufluss_grt',
+    'unrealized_gesamt_grt',
+    'wert_ende_grt',
+    'kurs_delta',
+  ];
+
+  const lines = [header.map(escapeCsvField).join(';')];
+
+  for (const entry of entries) {
+    // 1. Summenzeile
+    lines.push(
+      [
+        entry.fromDate,
+        entry.toDate,
+        entry.fromBlock,
+        entry.toBlock,
+        'summe',
+        '',
+        formatCsvNumber(entry.sumKostenbasis, 6),
+        formatCsvNumber(entry.sumNachgelegt, 6),
+        formatCsvNumber(entry.sumZufluss, 6),
+        formatCsvNumber(entry.sumUnrealized, 6),
+        formatCsvNumber(entry.sumWert, 6),
+        '',
+      ]
+        .map(escapeCsvField)
+        .join(';')
+    );
+
+    // 2. Detailzeilen pro Indexer (volle Adresse für Excel-Filter / Pivot)
+    for (const row of entry.rows) {
+      lines.push(
+        [
+          entry.fromDate,
+          entry.toDate,
+          entry.fromBlock,
+          entry.toBlock,
+          'indexer',
+          row.indexer,
+          formatCsvNumber(row.kostenbasisGRT, 6),
+          formatCsvNumber(row.nachgelegtGRT, 6),
+          formatCsvNumber(row.zuflussZeitraumGRT, 6),
+          formatCsvNumber(row.unrealizedGesamtGRT, 6),
+          formatCsvNumber(row.aktuellerWertGRT, 6),
+          formatCsvNumber(row.kursDelta, 6),
+        ]
+          .map(escapeCsvField)
+          .join(';')
+      );
+    }
+  }
+
+  // \uFEFF = UTF-8-BOM, damit Excel Umlaute und Kodierung direkt richtig erkennt
+  const csvContent = '\uFEFF' + lines.join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+
+  const walletTag = wallet ? `${wallet.slice(0, 6)}_` : '';
+  const filename = `grt-rewards-verlauf_${walletTag}${oldestDate}_bis_${newestDate}.csv`;
+
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+
+  // Kurze Verzögerung, damit der Browser den Download sicher starten kann
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus(`CSV exportiert: ${filename}`, 'ok');
+}
+
+function renderDailyTable(orderedSnapshots, data, wallet = '') {
+  dailyBody.replaceChildren();
+
+  if (orderedSnapshots.length < 2) {
+    lastDailyExport = null;
+    exportCsvBtn.disabled = true;
+    dailyDetails.hidden = true;
+    return;
+  }
+
+  const entries = buildDailyEntries(orderedSnapshots, data);
+  lastDailyExport = {
+    entries,
+    oldestDate: snapshotDateLabel(orderedSnapshots[orderedSnapshots.length - 1]),
+    newestDate: snapshotDateLabel(orderedSnapshots[0]),
+    wallet,
+  };
+  exportCsvBtn.disabled = false;
+  dailyDetails.hidden = false;
+
+  entries.forEach((entry, i) => {
+    const hasDetails = entry.rows.length > 0;
+    const rangeLabel = `${entry.fromDate} → ${entry.toDate}`;
+
+    // 1. Summenzeile
     const summaryRow = document.createElement('tr');
     summaryRow.className = hasDetails
       ? 'daily-summary-row is-toggleable'
@@ -214,9 +350,9 @@ function renderDailyTable(orderedSnapshots, data) {
 
     summaryRow.append(
       firstCell,
-      makeCell(formatNumber(sumNachgelegt, 2, true), 'num'),
-      makeCell(formatNumber(sumZufluss, 4, true), `num ${deltaClass(sumZufluss)}`),
-      makeCell(formatNumber(sumWert, 4), 'num')
+      makeCell(formatNumber(entry.sumNachgelegt, 2, true), 'num'),
+      makeCell(formatNumber(entry.sumZufluss, 4, true), `num ${deltaClass(entry.sumZufluss)}`),
+      makeCell(formatNumber(entry.sumWert, 4), 'num')
     );
     dailyBody.append(summaryRow);
 
@@ -224,8 +360,7 @@ function renderDailyTable(orderedSnapshots, data) {
     const detailRows = [];
     const detailIds = [];
 
-    for (let j = 0; j < rows.length; j++) {
-      const row = rows[j];
+    entry.rows.forEach((row, j) => {
       const detailId = `daily-detail-${i}-${j}`;
       detailIds.push(detailId);
 
@@ -248,23 +383,19 @@ function renderDailyTable(orderedSnapshots, data) {
       );
       dailyBody.append(detailRow);
       detailRows.push(detailRow);
-    }
+    });
 
-    // 3. Ein Klick irgendwo auf die Summenzeile (oder Enter/Leertaste) schaltet um
     if (toggleBtn) {
       toggleBtn.setAttribute('aria-controls', detailIds.join(' '));
-
       summaryRow.addEventListener('click', () => {
-        const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
-        const nextExpanded = !isExpanded;
-
+        const nextExpanded = toggleBtn.getAttribute('aria-expanded') !== 'true';
         toggleBtn.setAttribute('aria-expanded', String(nextExpanded));
         for (const detailRow of detailRows) {
           detailRow.hidden = !nextExpanded;
         }
       });
     }
-  }
+  });
 }
 
 // --- Hauptablauf ---
@@ -358,7 +489,7 @@ async function handleSubmit(event) {
 
     renderSummary(summaryRows);
     renderIndexerTable(summaryRows);
-    renderDailyTable(ordered, data);
+    renderDailyTable(ordered, data, wallet);
 
     rangeInfoEl.textContent =
       `Zeitraum: ${snapshotDateLabel(oldest)} (Block ${oldest.number}) bis ` +
@@ -417,10 +548,14 @@ function init() {
 
   clearCacheBtn.addEventListener('click', () => {
     localStorage.removeItem(STORAGE_KEY_CACHE);
+    lastDailyExport = null;
+    exportCsvBtn.disabled = true;
     setStatus(
       'Lokaler Block-Cache geleert. Eine eingecheckte block-cache.json bleibt als Basis erhalten.'
     );
   });
+
+  exportCsvBtn.addEventListener('click', exportDailyCsv);
 
   form.addEventListener('submit', handleSubmit);
 }
