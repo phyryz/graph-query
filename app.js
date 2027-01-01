@@ -173,31 +173,71 @@ function renderDailyTable(orderedSnapshots, data) {
     const older = orderedSnapshots[i + 1];
     const rows = evaluateRange(data[newer.label], data[older.label]);
 
+    // Feste Indexer-Reihenfolge über alle Tage hinweg (optional)
+    rows.sort((a, b) => a.indexer.localeCompare(b.indexer));
+
     const sumNachgelegt = rows.reduce((sum, r) => sum + r.nachgelegtGRT, 0);
     const sumZufluss = rows.reduce((sum, r) => sum + r.zuflussZeitraumGRT, 0);
     const sumWert = rows.reduce((sum, r) => sum + r.aktuellerWertGRT, 0);
 
+    const hasDetails = rows.length > 0;
+    const rangeLabel = `${snapshotDateLabel(older)} → ${snapshotDateLabel(newer)}`;
+
     // 1. Summenzeile für den Zeitraum
     const summaryRow = document.createElement('tr');
-    summaryRow.className = 'daily-summary-row';
+    summaryRow.className = hasDetails
+      ? 'daily-summary-row is-toggleable'
+      : 'daily-summary-row';
+
+    const firstCell = document.createElement('td');
+    let toggleBtn = null;
+
+    if (hasDetails) {
+      toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'daily-toggle-btn';
+      toggleBtn.setAttribute('aria-expanded', 'false');
+
+      const icon = document.createElement('span');
+      icon.className = 'daily-toggle-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = '▸';
+
+      const text = document.createElement('span');
+      text.textContent = rangeLabel;
+
+      toggleBtn.append(icon, text);
+      firstCell.append(toggleBtn);
+    } else {
+      firstCell.textContent = rangeLabel;
+    }
+
     summaryRow.append(
-      makeCell(`${snapshotDateLabel(older)} → ${snapshotDateLabel(newer)}`),
+      firstCell,
       makeCell(formatNumber(sumNachgelegt, 2, true), 'num'),
       makeCell(formatNumber(sumZufluss, 4, true), `num ${deltaClass(sumZufluss)}`),
       makeCell(formatNumber(sumWert, 4), 'num')
     );
     dailyBody.append(summaryRow);
 
-    // 2. Detailzeilen pro Indexer direkt darunter
-    rows.sort((a, b) => a.indexer.localeCompare(b.indexer));
-    for (const row of rows) {
+    // 2. Detailzeilen pro Indexer (standardmäßig eingeklappt)
+    const detailRows = [];
+    const detailIds = [];
+
+    for (let j = 0; j < rows.length; j++) {
+      const row = rows[j];
+      const detailId = `daily-detail-${i}-${j}`;
+      detailIds.push(detailId);
+
       const detailRow = document.createElement('tr');
+      detailRow.id = detailId;
       detailRow.className = 'daily-indexer-row';
+      detailRow.hidden = true;
       detailRow.append(
         makeCell(
           `↳ ${shortenAddress(row.indexer)}`,
           'indexer-addr daily-indexer-cell',
-          row.indexer // volle Adresse als Tooltip beim Hovern
+          row.indexer
         ),
         makeCell(formatNumber(row.nachgelegtGRT, 2, true), 'num'),
         makeCell(
@@ -207,6 +247,22 @@ function renderDailyTable(orderedSnapshots, data) {
         makeCell(formatNumber(row.aktuellerWertGRT, 4), 'num')
       );
       dailyBody.append(detailRow);
+      detailRows.push(detailRow);
+    }
+
+    // 3. Ein Klick irgendwo auf die Summenzeile (oder Enter/Leertaste) schaltet um
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-controls', detailIds.join(' '));
+
+      summaryRow.addEventListener('click', () => {
+        const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
+        const nextExpanded = !isExpanded;
+
+        toggleBtn.setAttribute('aria-expanded', String(nextExpanded));
+        for (const detailRow of detailRows) {
+          detailRow.hidden = !nextExpanded;
+        }
+      });
     }
   }
 }
